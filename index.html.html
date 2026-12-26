@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Gurkirat — Punjab 3D WebGL Test</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#86b5d2;font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif;touch-action:none}
+canvas{width:100%;height:100%;display:block}
+#hud{position:fixed;top:env(safe-area-inset-top,8px);left:9px;right:9px;display:flex;justify-content:space-between;gap:8px;pointer-events:none;color:white}
+.p{background:#101d2cdb;border:1px solid #ffffff55;border-radius:12px;padding:9px 11px;font-size:12px;line-height:1.4;backdrop-filter:blur(7px)}
+#brand{font-size:14px;font-weight:800;letter-spacing:.4px}
+#controls{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);display:flex;align-items:end;justify-content:space-between;pointer-events:none}
+#stick{width:116px;height:116px;border:2px solid #ffffff99;border-radius:50%;background:#13283b66;position:relative;pointer-events:auto}
+#nub{position:absolute;width:46px;height:46px;left:33px;top:33px;border-radius:50%;background:#f5ead6dd;border:2px solid white}
+#buttons{display:flex;gap:8px;pointer-events:auto}
+button{border:1px solid #ffffff88;border-radius:50%;width:55px;height:55px;background:#152b40eF;color:white;font-size:11px;font-weight:800}
+#talk{width:64px;height:64px;background:#a87837}
+#msg{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 142px);max-width:88%;background:#101d2ce8;color:white;padding:9px 13px;border-radius:11px;font-size:12px;text-align:center}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(#85b6d1,#d5c79e);color:#142638;text-align:center;padding:25px;font-weight:700}
+#load small{display:block;font-weight:400;margin-top:8px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="load">GURKIRAT — LIFE IN PUNJAB<small>Starting native WebGL 3D…</small></div>
+<div id="hud"><div class="p"><div id="brand">GURKIRAT · PUNJAB</div><div id="mission">Morning at home · Find Mummy</div></div><div class="p" id="loc">DAY 1 · 7:00 AM<br>HOME</div></div>
+<div id="msg">Left joystick to walk · Drag the right side to look</div>
+<div id="controls"><div id="stick"><div id="nub"></div></div><div id="buttons"><button id="run">RUN</button><button id="phone">PHONE</button><button id="talk">TALK</button></div></div>
+<script>
+(()=>{
+const canvas=document.getElementById('c'),load=document.getElementById('load'),msg=document.getElementById('msg');
+const gl=canvas.getContext('webgl',{alpha:false,antialias:true,powerPreference:'high-performance'});
+if(!gl){load.innerHTML='WebGL is not available in this browser.<small>Try Safari with iOS updated and JavaScript enabled.</small>';return}
+const vs=`attribute vec3 p;attribute vec3 n;uniform mat4 mvp;uniform mat4 model;varying float light;void main(){vec3 nn=normalize(mat3(model)*n);light=.42+.58*max(dot(nn,normalize(vec3(-.4,.85,.35))),0.0);gl_Position=mvp*vec4(p,1.0);}`;
+const fs=`precision mediump float;uniform vec3 color;varying float light;void main(){gl_FragColor=vec4(color*light,1.0);}`;
+function shader(type,src){let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
+const prog=gl.createProgram();gl.attachShader(prog,shader(gl.VERTEX_SHADER,vs));gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error('shader link failed');gl.useProgram(prog);
+const loc={p:gl.getAttribLocation(prog,'p'),n:gl.getAttribLocation(prog,'n'),mvp:gl.getUniformLocation(prog,'mvp'),model:gl.getUniformLocation(prog,'model'),color:gl.getUniformLocation(prog,'color')};
+const verts=[],norms=[];
+function face(a,b,c,d,n){for(const v of [a,b,c,a,c,d]){verts.push(...v);norms.push(...n)}}
+function cubeGeo(){let x=-.5,X=.5,y=-.5,Y=.5,z=-.5,Z=.5;
+ face([x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z],[0,1,0]);face([x,y,Z],[X,y,Z],[X,y,z],[x,y,z],[0,-1,0]);
+ face([x,y,Z],[x,y,z],[x,Y,z],[x,Y,Z],[-1,0,0]);face([X,y,z],[X,y,Z],[X,Y,Z],[X,Y,z],[1,0,0]);
+ face([x,y,Z],[x,Y,Z],[X,Y,Z],[X,y,Z],[0,0,1]);face([X,y,z],[X,Y,z],[x,Y,z],[x,y,z],[0,0,-1]);
+}
+cubeGeo();
+const vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(verts),gl.STATIC_DRAW);
+gl.enableVertexAttribArray(loc.p);gl.vertexAttribPointer(loc.p,3,gl.FLOAT,false,0,0);
+const nb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,nb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(norms),gl.STATIC_DRAW);
+gl.enableVertexAttribArray(loc.n);gl.vertexAttribPointer(loc.n,3,gl.FLOAT,false,0,0);
+function matMul(a,b){let o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o}
+function perspective(f,a,n,fv){let t=1/Math.tan(f/2),o=new Float32Array(16);o[0]=t/a;o[5]=t;o[10]=(fv+n)/(n-fv);o[11]=-1;o[14]=2*fv*n/(n-fv);return o}
+function look(eye,at){let z=norm([eye[0]-at[0],eye[1]-at[1],eye[2]-at[2]]),x=norm(cross([0,1,0],z)),y=cross(z,x);return new Float32Array([x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-dot(x,eye),-dot(y,eye),-dot(z,eye),1])}
+function norm(v){let l=Math.hypot(...v)||1;return v.map(x=>x/l)}function cross(a,b){return[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]}function dot(a,b){return a.reduce((s,x,i)=>s+x*b[i],0)}
+function model(x,y,z,sx,sy,sz,ry=0){let c=Math.cos(ry),s=Math.sin(ry);return new Float32Array([c*sx,0,-s*sx,0,0,sy,0,0,s*sz,0,c*sz,0,x,y,z,1])}
+const objects=[];
+function add(x,y,z,sx,sy,sz,color,ry=0){objects.push({m:model(x,y,z,sx,sy,sz,ry),color})}
+function building(x,z,w,d,h,col){add(x,h/2,z,w,h,d,col);add(x,h+.18,z,w+.35,.36,d+.35,[.43,.27,.19]);for(let i=-1;i<=1;i++)add(x+i*w*.25,.9,z+d/2+.04,1.1,1.3,.1,[.38,.67,.72])}
+add(0,-.18,0,180,.25,180,[.43,.61,.37]);add(0,-.03,0,8,.12,180,[.28,.30,.30]);add(0,-.02,0,180,.12,8,[.28,.30,.30]);
+for(let p=-80;p<90;p+=13){add(0,.05,p,.12,.02,4,[.88,.79,.53]);add(p,.05,0,4,.02,.12,[.88,.79,.53])}
+building(-13, -11,14,13,5,[.72,.57,.39]);building(-35,-20,12,10,7,[.78,.68,.53]);building(34,-22,13,11,8,[.72,.48,.35]);building(-38,28,12,10,6,[.79,.69,.54]);building(42,34,13,11,7,[.76,.59,.43]);building(30,-52,12,10,9,[.76,.66,.52]);building(-28,-55,13,10,6,[.73,.53,.4]);
+for(let i=0;i<22;i++){let x=((i*29)%120)-60,z=((i*43)%120)-60;if(Math.abs(x)<9||Math.abs(z)<9)continue;add(x,1.2,z,.5,2.4,.5,[.35,.23,.14]);add(x,3.1,z,3.1,3.1,3.1,[.13,.39,.21])}
+// Gurudwara: cream hall, gold dome, Nishan Sahib
+add(28,3.5,28,17,7,14,[.91,.85,.72]);add(28,7.2,28,18,.4,15,[.78,.68,.49]);add(28,9.3,28,5,4,5,[.86,.68,.23]);add(28,12,28,1,2,1,[.91,.75,.31]);add(28,8,18,.18,8,.18,[.83,.65,.22]);add(28,11.6,18,2,1,.12,[.86,.17,.08]);
+// house courtyard walls and door
+add(-13,2,-18,15,4,.5,[.76,.62,.43]);add(-20,2,-10,.5,4,15,[.76,.62,.43]);add(-6,2,-10,.5,4,15,[.76,.62,.43]);add(-13,4,-12,15,.5,11,[.48,.27,.17]);add(-13,1.3,-17,2.3,2.6,.16,[.31,.19,.13]);
+// simple car props
+function car(x,z,c){add(x,.6,z,2.1,.8,4,c);add(x,1.25,z-.25,1.5,.6,2,[.25,.48,.58]);for(let a of [-1,1])for(let b of [-1,1])add(x+a*1.05,.35,z+b*1.3,.25,.7,.7,[.08,.08,.08])}
+car(-8,16,[.62,.13,.1]);car(14,-16,[.13,.25,.59]);car(48,-2,[.72,.68,.56]);
+// Player geometry pieces
+const player=[];function ppart(x,y,z,sx,sy,sz,c){player.push({m:model(x,y,z,sx,sy,sz),color:c})}
+ppart(0,1.35,0,1,1.4,.62,[.87,.81,.69]);ppart(-.25,.48,0,.36,1,.4,[.79,.72,.6]);ppart(.25,.48,0,.36,1,.4,[.79,.72,.6]);ppart(0,2.25,0,.55,.58,.55,[.62,.39,.27]);ppart(0,2.62,0,.82,.24,.72,[.05,.25,.65]);ppart(0,2.77,0,.32,.16,.74,[.05,.25,.65]);
+const npcs=[];function npc(x,z,cloth){return [{m:model(x,1.1,z,.8,1.2,.5),color:cloth},{m:model(x,2.0,z,.5,.5,.5),color:[.62,.39,.27]}]}
+npcs.push(...npc(5,-7,[.65,.22,.39]),...npc(-18,-6,[.23,.38,.59]),...npc(10,8,[.25,.43,.25]),...npc(18,2,[.5,.43,.32]));
+let px=-13,pz=-3,yaw=0,jx=0,jy=0,drag=false,lastX=0,run=false;
+function draw(list,vp){for(let o of list){gl.uniformMatrix4fv(loc.model,false,o.m);gl.uniformMatrix4fv(loc.mvp,false,matMul(vp,o.m));gl.uniform3fv(loc.color,o.color);gl.drawArrays(gl.TRIANGLES,0,verts.length/3)}}
+function render(){const dpr=Math.min(devicePixelRatio||1,2),w=Math.floor(innerWidth*dpr),h=Math.floor(innerHeight*dpr);if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h)}
+ gl.enable(gl.DEPTH_TEST);gl.clearColor(.53,.71,.81,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ const eye=[px+Math.sin(yaw)*8,5.1,pz-Math.cos(yaw)*8],at=[px,1.3,pz];const vp=matMul(perspective(1.05,w/h,.1,240),look(eye,at));
+ draw(objects,vp);const pm=player.map(o=>({m:model(px+o.m[12],o.m[13],pz+o.m[14],Math.hypot(o.m[0],o.m[2]),o.m[5],Math.hypot(o.m[8],o.m[10]),yaw),color:o.color}));draw(pm,vp);draw(npcs,vp);
+ requestAnimationFrame(render)}
+function say(t){msg.textContent=t;msg.style.display='block';clearTimeout(say.timer);say.timer=setTimeout(()=>msg.style.display='none',2800)}
+function act(){let d=Math.hypot(px+13,pz+10);if(d<10)say('Mummy: Sat sri akal, Gurkirat! Chai is ready. Have breakfast, then visit the Gurudwara.');else if(Math.hypot(px-28,pz-28)<13)say('Gurudwara: Cover your head and leave your shoes at the shoe area before entering.');else if(Math.hypot(px-18,pz-2)<5)say('Person: Sat sri akal. Could you please help me with a meal?');else say('Walk closer to your family or another person to talk.')}
+document.getElementById('talk').onclick=act;document.getElementById('phone').onclick=()=>say('PHONE · Camera · Map · Family contacts (prototype)');
+document.getElementById('run').onpointerdown=()=>run=true;document.getElementById('run').onpointerup=()=>run=false;document.getElementById('run').onpointerleave=()=>run=false;
+const stick=document.getElementById('stick'),nub=document.getElementById('nub');let sid=null;
+function joy(e){let r=stick.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),l=Math.hypot(dx,dy)||1;if(l>37){dx*=37/l;dy*=37/l}jx=dx/37;jy=dy/37;nub.style.transform=`translate(${dx}px,${dy}px)`}
+stick.onpointerdown=e=>{sid=e.pointerId;stick.setPointerCapture(sid);joy(e)};stick.onpointermove=e=>{if(e.pointerId===sid)joy(e)};function end(e){if(e.pointerId===sid){sid=null;jx=jy=0;nub.style.transform='translate(0,0)'}}stick.onpointerup=end;stick.onpointercancel=end;
+canvas.onpointerdown=e=>{if(e.clientX>innerWidth*.3){drag=true;lastX=e.clientX;canvas.setPointerCapture(e.pointerId)}};canvas.onpointermove=e=>{if(drag){yaw-=(e.clientX-lastX)*.007;lastX=e.clientX}};canvas.onpointerup=()=>drag=false;canvas.onpointercancel=()=>drag=false;
+function move(){let f=-jy,s=jx,sp=run?.19:.105;px+=Math.cos(yaw)*s*sp+Math.sin(yaw)*f*sp;pz+=Math.sin(yaw)*s*sp-Math.cos(yaw)*f*sp}
+function loop(){move();render()}
+load.style.display='none';say('3D world loaded. Find Mummy at home.');setInterval(move,16);render();
+window.addEventListener('error',e=>{load.style.display='grid';load.innerHTML='3D error: '+e.message+'<small>Try Safari and check iOS WebGL settings.</small>'});
+})();
+</script>
+</body></html>
